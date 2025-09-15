@@ -1,0 +1,44 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_28-3470481165c85305fa8c1b43062ca3d03cf3fdb6",
+  "solcVersion": "0.8.28",
+  "solcLongVersion": "0.8.28+commit.7893614a",
+  "userSourceNameMap": {
+    "contracts/ETHLocker.sol": "project/contracts/ETHLocker.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "cancun",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode",
+            "evm.deployedBytecode",
+            "evm.methodIdentifiers",
+            "metadata"
+          ]
+        }
+      },
+      "remappings": [
+        "project/:@openzeppelin/contracts/=npm/@openzeppelin/contracts@5.4.0/"
+      ]
+    },
+    "sources": {
+      "npm/@openzeppelin/contracts@5.4.0/utils/ReentrancyGuard.sol": {
+        "content": "// SPDX-License-Identifier: MIT\n// OpenZeppelin Contracts (last updated v5.1.0) (utils/ReentrancyGuard.sol)\n\npragma solidity ^0.8.20;\n\n/**\n * @dev Contract module that helps prevent reentrant calls to a function.\n *\n * Inheriting from `ReentrancyGuard` will make the {nonReentrant} modifier\n * available, which can be applied to functions to make sure there are no nested\n * (reentrant) calls to them.\n *\n * Note that because there is a single `nonReentrant` guard, functions marked as\n * `nonReentrant` may not call one another. This can be worked around by making\n * those functions `private`, and then adding `external` `nonReentrant` entry\n * points to them.\n *\n * TIP: If EIP-1153 (transient storage) is available on the chain you're deploying at,\n * consider using {ReentrancyGuardTransient} instead.\n *\n * TIP: If you would like to learn more about reentrancy and alternative ways\n * to protect against it, check out our blog post\n * https://blog.openzeppelin.com/reentrancy-after-istanbul/[Reentrancy After Istanbul].\n */\nabstract contract ReentrancyGuard {\n    // Booleans are more expensive than uint256 or any type that takes up a full\n    // word because each write operation emits an extra SLOAD to first read the\n    // slot's contents, replace the bits taken up by the boolean, and then write\n    // back. This is the compiler's defense against contract upgrades and\n    // pointer aliasing, and it cannot be disabled.\n\n    // The values being non-zero value makes deployment a bit more expensive,\n    // but in exchange the refund on every call to nonReentrant will be lower in\n    // amount. Since refunds are capped to a percentage of the total\n    // transaction's gas, it is best to keep them low in cases like this one, to\n    // increase the likelihood of the full refund coming into effect.\n    uint256 private constant NOT_ENTERED = 1;\n    uint256 private constant ENTERED = 2;\n\n    uint256 private _status;\n\n    /**\n     * @dev Unauthorized reentrant call.\n     */\n    error ReentrancyGuardReentrantCall();\n\n    constructor() {\n        _status = NOT_ENTERED;\n    }\n\n    /**\n     * @dev Prevents a contract from calling itself, directly or indirectly.\n     * Calling a `nonReentrant` function from another `nonReentrant`\n     * function is not supported. It is possible to prevent this from happening\n     * by making the `nonReentrant` function external, and making it call a\n     * `private` function that does the actual work.\n     */\n    modifier nonReentrant() {\n        _nonReentrantBefore();\n        _;\n        _nonReentrantAfter();\n    }\n\n    function _nonReentrantBefore() private {\n        // On the first call to nonReentrant, _status will be NOT_ENTERED\n        if (_status == ENTERED) {\n            revert ReentrancyGuardReentrantCall();\n        }\n\n        // Any calls to nonReentrant after this point will fail\n        _status = ENTERED;\n    }\n\n    function _nonReentrantAfter() private {\n        // By storing the original value once again, a refund is triggered (see\n        // https://eips.ethereum.org/EIPS/eip-2200)\n        _status = NOT_ENTERED;\n    }\n\n    /**\n     * @dev Returns true if the reentrancy guard is currently set to \"entered\", which indicates there is a\n     * `nonReentrant` function in the call stack.\n     */\n    function _reentrancyGuardEntered() internal view returns (bool) {\n        return _status == ENTERED;\n    }\n}\n"
+      },
+      "project/contracts/ETHLocker.sol": {
+        "content": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n\nimport \"@openzeppelin/contracts/utils/ReentrancyGuard.sol\";\n\ninterface INFTMinter {\n    function issueTicket(address to) external payable;\n}\n\n/// @title ETHLocker\n/// @notice Locks exact ETH for a recipient, then forwards it to an NFT minter on unlock\ncontract ETHLocker is ReentrancyGuard {\n    uint256 public constant TICKET_PRICE = 0.001 ether;\n\n    struct LockInfo {\n        uint256 amount;      // exact locked amount (TICKET_PRICE)\n        address recipient;   // NFT recipient\n    }\n\n    mapping(address => LockInfo) public locks;\n    address public immutable contractB; // VirtualPizzaRestaurant address\n\n    event Locked(address indexed sender, address indexed recipient, uint256 amount);\n    event Unlocked(address indexed sender, address indexed recipient, uint256 amount);\n\n    constructor(address _contractB) {\n        require(_contractB != address(0), \"contractB is zero\");\n        contractB = _contractB;\n    }\n\n    /// @notice Lock exactly 0.008 ETH for a recipient\n    function lockETH(address recipient) external payable nonReentrant {\n        require(msg.value == TICKET_PRICE, \"Must lock 0.001 ETH\");\n        require(recipient != address(0), \"recipient is zero\");\n        require(locks[msg.sender].amount == 0, \"Already locked\");\n\n        locks[msg.sender] = LockInfo({\n            amount: msg.value,\n            recipient: recipient\n        });\n\n        emit Locked(msg.sender, recipient, msg.value);\n    }\n\n    /// @notice Forward locked ETH to the minter and clear the lock\n    function unlockETH() external nonReentrant {\n        LockInfo storage info = locks[msg.sender];\n        require(info.amount == TICKET_PRICE && info.recipient != address(0), \"Nothing locked\");\n\n        INFTMinter(contractB).issueTicket{value: info.amount}(info.recipient);\n\n        emit Unlocked(msg.sender, info.recipient, info.amount);\n        delete locks[msg.sender];\n    }\n\n    receive() external payable {\n        revert(\"Direct ETH not accepted\");\n    }\n\n    fallback() external payable {\n        revert(\"No function\");\n    }\n}\n"
+      }
+    }
+  }
+}
